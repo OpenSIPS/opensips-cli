@@ -11,25 +11,39 @@ for regular tasks in a pleasant console environment.
 
 ### Debian packages (.deb)
 
-Add the ["cli-releases" repository from apt.opensips.org](https://apt.opensips.org/packages.php?v=cli)
-to your system using the instructions provided, then install the
-`opensips-cli` package.
+`opensips-cli` is published in the same repositories as OpenSIPS, as a
+separate package: installing `opensips` does not pull it in, so install
+`opensips-cli` explicitly.
+
+Add an OpenSIPS repository from [apt.opensips.org](https://apt.opensips.org/packages.html)
+(any OpenSIPS version component, e.g. `4.0-releases` or `3.6-releases`,
+provides the same `opensips-cli` package), then install `opensips-cli`:
+
+```
+curl https://apt.opensips.org/opensips-org.gpg -o /usr/share/keyrings/opensips-org.gpg
+echo "deb [signed-by=/usr/share/keyrings/opensips-org.gpg] https://apt.opensips.org bookworm 4.0-releases" \
+  >/etc/apt/sources.list.d/opensips.list
+apt-get update && apt-get install opensips-cli
+```
+
+Replace `bookworm` with your distribution's codename.
 
 Supported Operating Systems (at the time of writing):
 
-* Debian 10-12
-* Ubuntu 18.04, 20.04, 22.04, 24.04
+* Debian 11-13 (bullseye, bookworm, trixie)
+* Ubuntu 22.04, 24.04, 26.04 (jammy, noble, resolute)
 
 ### RPM packages (.rpm)
 
-The ["opensips-yum-releases" meta-package from yum.opensips.org](https://yum.opensips.org/)
-will install a repository that includes both `opensips` and `opensips-cli`
-packages.  Once installed, install the `opensips-cli` package.
+Install the `opensips-repo-releases` package for your OpenSIPS version and
+distribution from [yum.opensips.org](https://yum.opensips.org/packages.html);
+it sets up a repository that includes both `opensips` and `opensips-cli`.
+Once installed, install the `opensips-cli` package.
 
 Supported Operating Systems (at the time of writing):
 
-* RHEL 6-8, CentOS 6-8, Scientific Linux 6-8, Oracle Linux 6-8
-* Fedora 27-31
+* RHEL 7-10 (and compatible distributions)
+* CentOS Stream 9-10
 
 ### Arch Linux AUR
 
