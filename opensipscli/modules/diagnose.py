@@ -217,7 +217,8 @@ class diagnose(Module):
             logger.error("OpenSIPS-CLI works with OpenSIPS starting from version 3.0")
             return False
         moduleName = 'event_stream.so'
-        if int(version['minor']) == 0:
+        # event_jsonrpc only exists in OpenSIPS 3.0; later versions use event_stream
+        if int(version['major']) == 3 and int(version['minor']) == 0:
             self.__rcv_proto = 'jsonrpc'
             moduleName = 'event_jsonrpc.so'
         # subscribe for, then collect "query threshold exceeded" events
