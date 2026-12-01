@@ -154,6 +154,19 @@ class mi(Module):
         return new_params
 
     def __get_aliases__(self):
+        # `which_aliases` is only exported by OpenSIPS 4.0+. On older servers
+        # (e.g. 3.6.x LTS) the command does not exist, and sending it makes the
+        # server log "command which_aliases not found" on *every* CLI
+        # invocation -- `silent=True` only suppresses the client-side error,
+        # not the one the server writes to its own log. Probe the available
+        # commands with `which` (supported on all versions) and only load
+        # aliases when the server actually exports `which_aliases`.
+        methods = comm.execute('which', silent=True)
+        if not isinstance(methods, list) or not any(
+                isinstance(m, str) and m.split(':')[-1] == 'which_aliases'
+                for m in methods):
+            return self.aliases
+
         result = comm.execute('which_aliases', silent=True)
         if not isinstance(result, list):
             return self.aliases
