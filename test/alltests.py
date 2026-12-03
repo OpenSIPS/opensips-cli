@@ -15,6 +15,34 @@ class OpenSIPSCLIUnitTests(unittest.TestCase):
         self.assertEqual(result, -1)
         execute.assert_called_once_with('canonical', {'key': 'value'})
 
+    def testMIAliasesSkippedWithoutWhichAliases(self):
+        module = mi()
+        which = ['which', 'version', 'get_statistics']
+
+        with patch('opensipscli.modules.mi.comm.execute',
+                   return_value=which) as execute:
+            module.__get_methods__()
+            aliases = module.__get_aliases__()
+
+        self.assertEqual(aliases, {})
+        execute.assert_called_once_with('which')
+
+    def testMIAliasesLoadedReusingWhich(self):
+        module = mi()
+        replies = {
+            'which': ['core:which', 'core:which_aliases', 'core:version'],
+            'which_aliases': [{'alias': 'version', 'command': 'core:version'}],
+        }
+
+        with patch('opensipscli.modules.mi.comm.execute',
+                   side_effect=lambda cmd, *a, **kw: replies[cmd]) as execute:
+            module.__get_methods__()
+            aliases = module.__get_aliases__()
+
+        self.assertEqual(aliases, {'version': 'core:version'})
+        self.assertEqual([c.args[0] for c in execute.call_args_list],
+                         ['which', 'which_aliases'])
+
     def testMakeURL(self):
         u = make_url('x://')
         assert repr(u) == 'x://'

@@ -66,6 +66,7 @@ class mi(Module):
 
     def __init__(self):
         self.aliases = {}
+        self.methods = None
 
     def print_pretty_print(self, result):
         print(json.dumps(result, indent=4))
@@ -161,7 +162,10 @@ class mi(Module):
         # not the one the server writes to its own log. Probe the available
         # commands with `which` (supported on all versions) and only load
         # aliases when the server actually exports `which_aliases`.
-        methods = comm.execute('which', silent=True)
+        # Reuse the `which` reply from __get_methods__ when it ran first.
+        methods = self.methods
+        if methods is None:
+            methods = comm.execute('which', silent=True)
         if not isinstance(methods, list) or not any(
                 isinstance(m, str) and m.split(':')[-1] == 'which_aliases'
                 for m in methods):
@@ -244,7 +248,8 @@ class mi(Module):
         return (not vld[0], vld[1])
 
     def __get_methods__(self):
-        return comm.execute('which')
+        self.methods = comm.execute('which')
+        return self.methods
 
     def __get_modifiers__(self):
         return MI_MODIFIERS
