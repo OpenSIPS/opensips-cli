@@ -1,8 +1,45 @@
+import hashlib
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from opensipscli.db import make_url
 from opensipscli.modules.mi import mi
+from opensipscli.modules.user import user
+
+
+class UserPasswordTests(unittest.TestCase):
+    def check_password_fields(self, version, plain_text, expected):
+        module = user()
+        db = Mock()
+        db.entry_exists.side_effect = [False, True]
+        identity = {'username': 'alice', 'domain': 'example.org'}
+        params = ['alice@example.org', 'new-password']
+        with patch.object(module, 'user_db_connect', return_value=(db, version)), \
+                patch('opensipscli.modules.user.cfg.getBool', return_value=plain_text):
+            module.do_add(params)
+            module.do_password(params)
+        db.insert.assert_called_once_with('subscriber', dict(identity, **expected))
+        db.update.assert_called_once_with('subscriber', expected, identity)
+
+    def test_modern_password_fields(self):
+        data = b'alice:example.org:new-password'
+        try:
+            sha512t256 = hashlib.new('sha512-256', data).hexdigest()
+        except ValueError:
+            sha512t256 = ''
+        self.check_password_fields('3.2+', False, {
+            'password': '',
+            'ha1': hashlib.md5(data).hexdigest(),
+            'ha1_sha256': hashlib.sha256(data).hexdigest(),
+            'ha1_sha512t256': sha512t256,
+        })
+
+    def test_legacy_password_fields(self):
+        self.check_password_fields('3.1', True, {
+            'password': 'new-password',
+            'ha1': hashlib.md5(b'alice:example.org:new-password').hexdigest(),
+            'ha1b': hashlib.md5(b'alice@example.org:example.org:new-password').hexdigest(),
+        })
 
 class OpenSIPSCLIUnitTests(unittest.TestCase):
     def testMIAliasUsesCanonicalCommand(self):

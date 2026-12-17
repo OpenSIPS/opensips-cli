@@ -123,13 +123,28 @@ class user(Module):
             # newer, so let's just leave the field blank if we get an exception
             logger.error(("The SHA-512/256 hashing algorithm is "
                             "apparently not available!?"))
-            logger.error("Adding user, but with a blank '{}' column!".format(
+            logger.error("Leaving the '{}' column blank!".format(
                     USER_HA1_SHA512T256_COL))
             logger.error("Tip: installing OpenSSL 1.1.1+ should fix this")
             return ""
 
         o.update(string.encode('utf-8'))
         return o.hexdigest()
+
+    def _password_fields(self, username, domain, password, osips_ver):
+        fields = {
+                USER_HA1_COL: self.user_get_ha1(username, domain, password),
+                USER_PASS_COL: password if cfg.getBool("plain_text_passwords") else ""
+            }
+        if osips_ver < '3.2':
+            fields[USER_HA1B_COL] = self.user_get_ha1b(
+                    username, domain, password)
+        else:
+            fields[USER_HA1_SHA256_COL] = self.user_get_ha1_sha256(
+                    username, domain, password)
+            fields[USER_HA1_SHA512T256_COL] = self.user_get_ha1_sha512t256(
+                    username, domain, password)
+        return fields
 
     def do_add(self, params=None, modifiers=None):
 
@@ -165,21 +180,8 @@ class user(Module):
                 logger.error("password not specified: cannot add user {}@{}".
                         format(user, domain))
                 return -1
-        insert_dict[USER_HA1_COL] = \
-                self.user_get_ha1(username, domain, password)
-
-        # only populate the 'ha1b' column on 3.1 or older OpenSIPS DBs
-        if osips_ver < '3.2':
-            insert_dict[USER_HA1B_COL] = \
-                    self.user_get_ha1b(username, domain, password)
-        else:
-            insert_dict[USER_HA1_SHA256_COL] = \
-                    self.user_get_ha1_sha256(username, domain, password)
-            insert_dict[USER_HA1_SHA512T256_COL] = \
-                    self.user_get_ha1_sha512t256(username, domain, password)
-
-        insert_dict[USER_PASS_COL] = \
-                password if cfg.getBool("plain_text_passwords") else ""
+        insert_dict.update(self._password_fields(
+                username, domain, password, osips_ver))
 
         db.insert(USER_TABLE, insert_dict)
         logger.info("Successfully added {}@{}".format(username, domain))
@@ -222,16 +224,7 @@ class user(Module):
                         "cannot change password for user {}@{}".
                         format(user, domain))
                 return -1
-        plain_text_pw = cfg.getBool("plain_text_passwords")
-        update_dict = {
-                USER_HA1_COL: self.user_get_ha1(username, domain, password),
-                USER_PASS_COL: password if plain_text_pw else ""
-            }
-
-        if osips_ver < '3.2':
-            update_dict[USER_HA1B_COL] = self.user_get_ha1b(
-                    username, domain, password)
-
+        update_dict = self._password_fields(username, domain, password, osips_ver)
         db.update(USER_TABLE, update_dict, user_dict)
         logger.info("Successfully changed password for {}@{}".
                         format(username, domain))

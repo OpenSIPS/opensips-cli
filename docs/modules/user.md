@@ -24,8 +24,10 @@ These are the parameters that can be specified in the config file:
 * `domain` - the domain of the username; this is only read/prompted for when
 the user to be added/deleted does not already have a domain part
 `scripts/` directory in the OpenSIPS source tree, or `/usr/share/opensips/`
-* `plain_text_passwords` - indicates whether passwords should be stored in
-plain-text, or just the `ha1` and `ha1b` values. Defaults to `false`
+* `plain_text_passwords` - stores the password in plain text in addition to
+the digests when enabled. Defaults to `false`. Both `add` and `password` write
+`ha1`, `ha1_sha256` and `ha1_sha512t256` on OpenSIPS 3.2 and newer, or
+`ha1` and `ha1b` on older schemas.
 
 ## Examples
 
