@@ -29,16 +29,35 @@ class OpenSIPSCLIConfig:
     def __init__(self):
         self.config = configparser.ConfigParser(
                     defaults=defaults.DEFAULT_VALUES,
-                    default_section=defaults.DEFAULT_SECTION)
+                    default_section=defaults.DEFAULT_SECTION,
+                    # take values as written: '%' is common in DB URLs
+                    interpolation=None)
         self.dynamic_options = {}
         self.custom_options = {}
+
+    @staticmethod
+    def unquote(val):
+        """
+        drops the quotes around a value (key: "value"), which would otherwise
+        become part of it
+        """
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in "\"'":
+            return val[1:-1]
+        return val
 
     # Read the file given as parameter in order to parse it
     def parse(self, in_file):
         if not in_file:
             logger.info("no config file used!")
         elif os.path.isfile(in_file) and os.access(in_file, os.R_OK):
-            self.config.read(in_file)
+            # read every section as written, [default] included, then load
+            # them unquoted; [default] still provides the defaults
+            raw = configparser.ConfigParser(default_section="\0",
+                                            interpolation=None)
+            raw.read(in_file)
+            self.config.read_dict({
+                section: {k: self.unquote(v) for k, v in raw[section].items()}
+                for section in raw.sections()})
         else:
             logger.error("Either file is missing or is not readable.")
 

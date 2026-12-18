@@ -74,5 +74,28 @@ class UserDBFailureTests(unittest.TestCase):
         self.assertIn("alice@example.org", self.error_text())
 
 
+class BadEngineTests(unittest.TestCase):
+    """an unusable database URL is reported, not a TypeError (issue #128)"""
+
+    def test_user_db_connect(self):
+        from opensipscli.config import OpenSIPSCLIConfig
+        cfg = OpenSIPSCLIConfig()
+        cfg.set_option("database_url", '"sqlite:////tmp/opensips.sqlite"')
+        with patch.object(user_mod, "cfg", cfg), \
+                patch("opensipscli.db.cfg", cfg), \
+                patch("opensipscli.db.logger"):
+            self.assertEqual(user_mod.user().user_db_connect(), (None, None))
+
+    def test_tls_db_connect(self):
+        from opensipscli.config import OpenSIPSCLIConfig
+        from opensipscli.modules import tls as tls_mod
+        cfg = OpenSIPSCLIConfig()
+        cfg.set_option("database_url", '"sqlite:////tmp/opensips.sqlite"')
+        with patch.object(tls_mod, "cfg", cfg), \
+                patch("opensipscli.db.cfg", cfg), \
+                patch("opensipscli.db.logger"):
+            self.assertIsNone(tls_mod.tls().tls_db_connect())
+
+
 if __name__ == "__main__":
     unittest.main()

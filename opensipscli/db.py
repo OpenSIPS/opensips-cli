@@ -20,6 +20,7 @@
 from opensipscli.logger import logger
 from opensipscli.config import cfg
 import re
+import importlib.util
 from urllib.parse import quote, unquote
 
 try:
@@ -64,6 +65,28 @@ SUPPORTED_BACKENDS = [
     "sqlite",
     "oracle",
 ]
+
+# drivers to try, in order, when a URL names no driver and SQLAlchemy's
+# default one is not installed (SQLAlchemy 2.1 defaults to psycopg, while
+# most distributions ship psycopg2)
+DRIVER_FALLBACKS = {
+    "postgresql": ["psycopg2", "psycopg", "pg8000"],
+}
+
+# what to install when no driver is available
+DRIVER_HINTS = {
+    "postgresql": "psycopg2 (e.g. the python3-psycopg2 package) or psycopg",
+    "mysql": "PyMySQL (e.g. the python3-pymysql package)",
+}
+
+def module_installed(name):
+    """
+    tells whether a Python module can be imported, without importing it
+    """
+    try:
+        return importlib.util.find_spec(name) is not None
+    except (ImportError, ValueError):
+        return False
 
 """
 SQLAlchemy: Classes for ORM handling
@@ -130,6 +153,12 @@ class osdbModuleAlreadyExistsError(osdbError):
 class osdbAccessDeniedError(osdbError):
     """
     OSDB: module error handler
+    """
+    pass
+
+class osdbDriverError(osdbError):
+    """
+    OSDB: the Python driver of the database is not installed
     """
     pass
 
@@ -215,6 +244,7 @@ class osdb(object):
         # in it (only then: our URL parser does not know of IPv6 hosts)
         if db_url.count('@') > 1:
             db_url = str(make_url(db_url))
+        db_url = osdb.with_available_driver(db_url)
         self.db_url = db_url
         self.db_name = db_name
         self.dialect = osdb.get_dialect(db_url)
@@ -267,6 +297,64 @@ class osdb(object):
         except sqlalchemy.exc.ArgumentError:
             raise osdbArgumentError("bad DB URL: {}".format(
                 self.db_url))
+        except ImportError as e:
+            # the driver SQLAlchemy uses for this URL is not installed
+            logger.error("cannot use the '%s' database: %s", self.dialect, e)
+            hint = DRIVER_HINTS.get(self.dialect)
+            if hint:
+                logger.error("install %s", hint)
+            raise osdbDriverError(str(e))
+
+    @staticmethod
+    def sqlite_db_url(db_url, db_name):
+        """
+        the URL of an SQLite database: the file named in the URL, if there is
+        one, otherwise a file named after the database (in the current dir)
+        """
+        if make_url(db_url).database:
+            return db_url
+        return 'sqlite:///' + db_name
+
+    @staticmethod
+    def default_driver_available(scheme):
+        """
+        tells whether the driver SQLAlchemy uses by default for a URL scheme
+        (e.g. 'postgresql') is installed
+        """
+        try:
+            dialect = sqlalchemy.engine.url.make_url(scheme + "://").get_dialect()
+            import_dbapi = getattr(dialect, "import_dbapi", None) or dialect.dbapi
+            import_dbapi()
+        except ImportError:
+            return False
+        except Exception:
+            # anything else is reported when the engine is created
+            pass
+        return True
+
+    @staticmethod
+    def with_available_driver(db_url):
+        """
+        if a URL names no driver and SQLAlchemy's default one is missing,
+        use an installed one instead (e.g. postgresql+psycopg2://)
+        """
+        scheme, sep, rest = db_url.partition("://")
+        if not sep or "+" in scheme or scheme not in DRIVER_FALLBACKS:
+            return db_url
+        if osdb.default_driver_available(scheme):
+            return db_url
+        for driver in DRIVER_FALLBACKS[scheme]:
+            if not module_installed(driver):
+                continue
+            try:
+                # make sure this SQLAlchemy knows the driver
+                sqlalchemy.engine.url.make_url(
+                        "{}+{}://".format(scheme, driver)).get_dialect()
+            except Exception:
+                continue
+            logger.debug("using the '%s' driver for '%s'", driver, scheme)
+            return "{}+{}://{}".format(scheme, driver, rest)
+        return db_url
 
     def alter_role(self, role_name, role_options=None, role_password=None):
         """
@@ -531,7 +619,7 @@ class osdb(object):
         if self.dialect != "sqlite":
             database_url = self.set_url_db(self.db_url, self.db_name)
         else:
-            database_url = 'sqlite:///' + self.db_name
+            database_url = osdb.sqlite_db_url(self.db_url, self.db_name)
         try:
             sqlalchemy_utils.drop_database(database_url)
             logger.debug("database '%s' dropped", self.db_name)
@@ -623,7 +711,7 @@ class osdb(object):
         if self.dialect != "sqlite":
             database_url = self.set_url_db(self.db_url, check_db)
         else:
-            database_url = 'sqlite:///' + check_db
+            database_url = osdb.sqlite_db_url(self.db_url, check_db)
 
         logger.debug("check database URL '{}'".format(database_url))
 

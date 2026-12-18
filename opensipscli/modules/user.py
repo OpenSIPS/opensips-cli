@@ -43,6 +43,8 @@ class user(Module):
 
     def user_db_connect(self):
         engine = osdb.get_db_engine()
+        if not engine:
+            return None, None
 
         db_url = cfg.read_param(["database_user_url", "database_url"],
                 "Please provide us the URL of the database")

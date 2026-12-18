@@ -399,6 +399,8 @@ class tls(Module):
             return None
 
         engine = osdb.get_db_engine()
+        if not engine:
+            return None
 
         db_url = cfg.read_param(["database_tls_url", "database_url"],
                 "Please provide us the URL of the database")

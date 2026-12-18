@@ -23,7 +23,7 @@ from opensipscli.config import cfg
 from opensipscli.db import (
     osdb, osdbError, osdbConnectError,
     osdbArgumentError, osdbNoSuchModuleError,
-    osdbModuleAlreadyExistsError, osdbAccessDeniedError,
+    osdbModuleAlreadyExistsError, osdbAccessDeniedError, osdbDriverError,
     SUPPORTED_BACKENDS,
 )
 
@@ -883,7 +883,7 @@ class database(Module):
         if admin_db.dialect != "sqlite":
             db_url = osdb.set_url_db(db_url, db_name)
         else:
-            db_url = 'sqlite:///' + db_name
+            db_url = osdb.sqlite_db_url(db_url, db_name)
 
         # 2) prepare new object store database instance
         #    use it to connect to the created database
@@ -976,7 +976,7 @@ class database(Module):
         if admin_db.dialect != "sqlite":
             db_url = osdb.set_url_db(db_url, db_name)
         else:
-            db_url = 'sqlite:///' + db_name
+            db_url = osdb.sqlite_db_url(db_url, db_name)
 
         try:
             db = self.get_db(db_url, db_name, check_access=True)
@@ -1126,6 +1126,11 @@ class database(Module):
         except osdbNoSuchModuleError:
             logger.error("This database backend is not supported!  " \
                         "Supported: {}".format(', '.join(SUPPORTED_BACKENDS)))
+        except osdbDriverError:
+            # the missing driver has already been reported
+            pass
+        except osdbError as e:
+            logger.error("cannot use the database: %s", e)
 
     def get_migrate_scripts_path(self, backend="mysql"):
         """
