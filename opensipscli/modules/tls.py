@@ -103,7 +103,7 @@ class tlsKey:
 
 class tlsOpenSSLCert(tlsCert):
 
-    def __init__(self, prefix, cfg=None):
+    def __init__(self, prefix, cfg=None, ca=False):
         super().__init__(prefix, cfg)
         if not cfg:
             return
@@ -120,7 +120,8 @@ class tlsOpenSSLCert(tlsCert):
         cert.gmtime_adj_notAfter(self.notafter)
 
         extensions = [
-            crypto.X509Extension(b'basicConstraints', False, b'CA:TRUE'),
+            crypto.X509Extension(b'basicConstraints', ca,
+                b'CA:TRUE' if ca else b'CA:FALSE'),
             crypto.X509Extension(b'extendedKeyUsage', False, b'clientAuth,serverAuth')
         ]
 
@@ -131,8 +132,10 @@ class tlsOpenSSLCert(tlsCert):
     def load(self, cacert):
         self.cert = crypto.load_certificate(crypto.FILETYPE_PEM, open(cacert, 'rt').read())
 
+    def set_pubkey(self, key):
+        self.cert.set_pubkey(key.key)
+
     def sign(self, key):
-        self.cert.set_pubkey(key)
         self.cert.sign(key.key, self.md)
 
     def set_issuer(self, issuer):
@@ -146,7 +149,7 @@ class tlsOpenSSLCert(tlsCert):
 
 class tlsCryptographyCert(tlsCert):
 
-    def __init__(self, prefix, cfg=None):
+    def __init__(self, prefix, cfg=None, ca=False):
         super().__init__(prefix, cfg)
         if not cfg:
             return
@@ -165,8 +168,8 @@ class tlsCryptographyCert(tlsCert):
         builder = builder.not_valid_after(datetime.datetime.today() +
                                           datetime.timedelta(0, self.notafter))
         builder = builder.add_extension(
-                x509.BasicConstraints(ca=False, path_length=None),
-                critical=False
+                x509.BasicConstraints(ca=ca, path_length=None),
+                critical=ca
         )
         builder = builder.add_extension(
                 x509.ExtendedKeyUsage([
@@ -180,8 +183,10 @@ class tlsCryptographyCert(tlsCert):
     def load(self, cacert):
         self.cert = x509.load_pem_x509_certificate(open(cacert, 'rb').read())
 
-    def sign(self, key):
+    def set_pubkey(self, key):
         self.builder = self.builder.public_key(key.key.public_key())
+
+    def sign(self, key):
         self.cert = self.builder.sign(private_key = key.key,
                                       algorithm=getattr(hashes, self.md)(),
                                       backend=default_backend())
@@ -261,13 +266,14 @@ class tls(Module):
             return
 
         if openssl_version == 'openssl':
-            cert = tlsOpenSSLCert("ca", cfg)
+            cert = tlsOpenSSLCert("ca", cfg, ca=True)
             key = tlsOpenSSLKey("ca", cfg)
         else:
-            cert = tlsCryptographyCert("ca", cfg)
+            cert = tlsCryptographyCert("ca", cfg, ca=True)
             key = tlsCryptographyKey("ca", cfg)
 
         cert.set_issuer(cert.get_subject())
+        cert.set_pubkey(key)
         cert.sign(key)
 
         try:
@@ -277,7 +283,7 @@ class tls(Module):
         except Exception as e:
             logger.exception(e)
             logger.error("Failed to write to %s", c_f)
-            return
+            return -1
 
         try:
             if not exists(dirname(k_f)):
@@ -286,7 +292,7 @@ class tls(Module):
         except Exception as e:
             logger.exception(e)
             logger.error("Failed to write to %s", k_f)
-            return
+            return -1
 
         logger.info("CA certificate created in " + c_f)
         logger.info("CA private key created in " + k_f)
@@ -327,17 +333,17 @@ class tls(Module):
         except Exception as e:
             logger.exception(e)
             logger.error("Failed to load %s", cacert)
-            return
+            return -1
 
         try:
             if openssl_version == 'openssl':
-                ca_key = tlsOpenSSLLey(cakey)
+                ca_key = tlsOpenSSLKey(cakey)
             else:
                 ca_key = tlsCryptographyKey(cakey)
         except Exception as e:
             logger.exception(e)
             logger.error("Failed to load %s", cakey)
-            return
+            return -1
 
         # create a self-signed cert
         if openssl_version == 'openssl':
@@ -348,6 +354,7 @@ class tls(Module):
             key = tlsCryptographyKey("user", cfg)
 
         cert.set_issuer(ca_cert.get_subject())
+        cert.set_pubkey(key)
         cert.sign(ca_key)
         try:
             if not exists(dirname(c_f)):
@@ -356,7 +363,7 @@ class tls(Module):
         except Exception as e:
             logger.exception(e)
             logger.error("Failed to write to %s", c_f)
-            return
+            return -1
 
         try:
             if not exists(dirname(k_f)):
@@ -365,7 +372,7 @@ class tls(Module):
         except Exception as e:
             logger.exception(e)
             logger.error("Failed to write to %s", k_f)
-            return
+            return -1
 
         try:
             if not exists(dirname(ca_f)):
@@ -374,7 +381,7 @@ class tls(Module):
         except Exception as e:
             logger.exception(e)
             logger.error("Failed to write to %s", ca_f)
-            return
+            return -1
 
         logger.info("user certificate created in " + c_f)
         logger.info("user private key created in " + k_f)

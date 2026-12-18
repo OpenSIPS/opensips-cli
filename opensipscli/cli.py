@@ -269,9 +269,13 @@ class OpenSIPSCLI(cmd.Cmd, object):
                 print('^C')
                 return -1
 
-            # assume that by default it exists with success
-            if ret is None:
-                ret = 0
+            # commands return True/None/0 on success, False or a negative
+            # value on failure; turn the booleans into proper exit codes,
+            # since sys.exit(True) exits with 1 and sys.exit(False) with 0
+            if ret is None or ret is True:
+                return 0
+            if ret is False:
+                return -1
             return ret
         while True:
             try:
@@ -436,10 +440,14 @@ class OpenSIPSCLI(cmd.Cmd, object):
     def default(self, line):
         try:
             aux = shlex.split(line)
-        except ValueError:
+        except ValueError as e:
             """ if the line ends in a backspace, just clean it"""
-            line = line[:-1]
-            aux = shlex.split(line)
+            try:
+                aux = shlex.split(line[:-1])
+            except ValueError:
+                # e.g. an unclosed quote: report it instead of crashing
+                logger.error("cannot parse command: {}".format(e))
+                return
 
         module, cmd, modifiers, params = self.parse_command(aux)
         self.run_command(module, cmd, modifiers, params)
