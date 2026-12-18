@@ -131,8 +131,8 @@ class trap(Module):
         return None
 
     def __exclude__(self):
-        valid = comm.valid()
-        if not valid[0]:
-            return False, valid[1]
-        # check to see if we have gdb installed
-        return (shutil.which("gdb") is None, None)
+        # no need for MI: the pids are found with pidof if OpenSIPS does not
+        # answer (which is when trapping it is most useful), but gdb is a must
+        if shutil.which("gdb") is None:
+            return (True, ["'gdb' was not found in PATH; install it to use 'trap'"])
+        return (False, None)

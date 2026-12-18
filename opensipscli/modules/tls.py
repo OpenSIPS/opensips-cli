@@ -695,4 +695,8 @@ class tls(Module):
         return [c for c in cols if c.startswith(text)] or ['']
 
     def __exclude__(self):
-        return (not openssl_version, None)
+        if openssl_version:
+            return (False, None)
+        return (True, ["neither the 'cryptography' nor the 'pyOpenSSL' "
+                       "Python library is installed",
+                       "install one of them (e.g. the python3-cryptography package)"])

@@ -408,6 +408,7 @@ class OpenSIPSCLI(cmd.Cmd, object):
             mod = self.modules[module]
         except (AttributeError, KeyError):
             if module in self.excluded_errs:
+                logger.error("module '%s' is not available:", module)
                 for err_msg in self.excluded_errs[module]:
                     logger.error(err_msg)
                 return -1

@@ -789,6 +789,26 @@ class osdb(object):
             pass
         return True
 
+    def unusable_reasons(db_url=None, param="database_url"):
+        """
+        explain why the database cannot be used: returns None if it can, or
+        the messages to show the user (never the URL, it may hold a password)
+        """
+        if not sqlalchemy_available:
+            return ["SQLAlchemy could not be imported: {}".format(
+                        sqlalchemy_import_error),
+                    "install SQLAlchemy (e.g. the python3-sqlalchemy package)"]
+        if db_url is None:
+            return None
+        dialect = osdb.get_dialect(db_url)
+        if osdb.has_dialect(dialect):
+            return None
+        reasons = ["SQLAlchemy does not know the '{}' database used in '{}'".
+                    format(dialect, param)]
+        if dialect == "postgres":
+            reasons.append("use 'postgresql://' instead of 'postgres://'")
+        return reasons
+
     def insert(self, table, keys):
         """
         insert values into table

@@ -264,10 +264,10 @@ class user(Module):
         return True
 
     def __exclude__(self):
-        if cfg.exists("dababase_user_url"):
-            db_url = cfg.get("database_user_url")
-        elif cfg.exists("database_url"):
-            db_url = cfg.get("database_url")
-        else:
-            return (not osdb.has_sqlalchemy(), None)
-        return (not osdb.has_dialect(osdb.get_dialect(db_url)), None)
+        db_url, param = None, "database_url"
+        for param in ("database_user_url", "database_url"):
+            if cfg.exists(param):
+                db_url = cfg.get(param)
+                break
+        reasons = osdb.unusable_reasons(db_url, param)
+        return (reasons is not None, reasons)

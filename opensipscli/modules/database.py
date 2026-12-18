@@ -611,11 +611,9 @@ class database(Module):
         """
         method exclusion list
         """
-        if cfg.exists("database_url"):
-            db_url = cfg.get("database_url")
-            return (not osdb.has_dialect(osdb.get_dialect(db_url)), None)
-        else:
-            return (not osdb.has_sqlalchemy(), None)
+        db_url = cfg.get("database_url") if cfg.exists("database_url") else None
+        reasons = osdb.unusable_reasons(db_url, "database_url")
+        return (reasons is not None, reasons)
 
     def __get_methods__(self):
         """
