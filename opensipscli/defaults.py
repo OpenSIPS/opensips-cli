@@ -73,6 +73,7 @@ DEFAULT_VALUES = {
     # database module
     "database_url": "mysql://opensips:opensipsrw@localhost",
     "database_name": "opensips",
+    "database_user_host": "%",
     "database_schema_path": "/usr/share/opensips",
 
     # user module

@@ -80,6 +80,57 @@ class EnsureUserPasswordTests(unittest.TestCase):
             self.assertEqual(call.args[1], 'op@ss')
 
 
+class EnsureUserHostTests(unittest.TestCase):
+    """issue #147: the host the MySQL user may connect from"""
+
+    def run_ensure_user(self, db_url, host=None):
+        from opensipscli.config import OpenSIPSCLIConfig
+        cfg = OpenSIPSCLIConfig()
+        if host:
+            cfg.set_option("database_user_host", host)
+        db = osdb.__new__(osdb)
+        db.db_name = 'opensips'
+        conn = Mock()
+        db._osdb__conn = conn
+        with patch('opensipscli.db.cfg', cfg), \
+                patch('opensipscli.db.logger') as logger:
+            ret = db.ensure_user(db_url)
+        self.sql = " | ".join(str(c.args[0]) for c in conn.execute.call_args_list)
+        self.warnings = " ".join(str(c.args[0]) % c.args[1:] if len(c.args) > 1
+                                 else str(c.args[0])
+                                 for c in logger.warning.call_args_list)
+        return ret
+
+    def test_default_host_is_any(self):
+        self.assertTrue(self.run_ensure_user('mysql://opensips:secret@db'))
+        self.assertIn("CREATE USER IF NOT EXISTS 'opensips'@'%'", self.sql)
+        self.assertIn("FOR 'opensips'@'%'", self.sql)
+        self.assertIn("TO 'opensips'@'%'", self.sql)
+
+    def test_configured_host(self):
+        self.assertTrue(self.run_ensure_user('mysql://opensips:secret@db',
+                                             host='localhost'))
+        self.assertIn("CREATE USER IF NOT EXISTS 'opensips'@'localhost'", self.sql)
+        self.assertIn("FOR 'opensips'@'localhost'", self.sql)
+        self.assertIn("TO 'opensips'@'localhost'", self.sql)
+        self.assertNotIn("@'%'", self.sql)
+
+    def test_warns_any_host_with_default_password(self):
+        self.run_ensure_user('mysql://opensips:opensipsrw@db')
+        self.assertIn("database_user_host", self.warnings)
+
+    def test_no_warning_otherwise(self):
+        self.run_ensure_user('mysql://opensips:opensipsrw@db', host='localhost')
+        self.assertEqual(self.warnings, "")
+        self.run_ensure_user('mysql://opensips:secret@db')
+        self.assertEqual(self.warnings, "")
+
+    def test_host_with_quote_is_refused(self):
+        self.assertFalse(self.run_ensure_user('mysql://opensips:secret@db',
+                                              host="x' OR '1"))
+        self.assertEqual(self.sql, "")
+
+
 class EngineURLTests(unittest.TestCase):
     """the URL handed to SQLAlchemy, which ends the password at the first '@'"""
 

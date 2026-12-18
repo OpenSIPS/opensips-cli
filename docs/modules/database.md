@@ -48,6 +48,12 @@ and port.  Default: `mysql://root@localhost`.
 * `database_url` (optional) - the connection string to the database.  A good practice
 would be to use a non-administrator access user for this URL.  Default:
 `mysql://opensips:opensipsrw@localhost`.
+* `database_user_host` (optional, MySQL only) - the host the access user of
+`database_url` may connect from, when the `create` command creates it (as
+`'user'@'host'`).  Set it to `localhost` when OpenSIPS runs on the database
+server, or to the address of the OpenSIPS server, so that the user cannot log
+in from anywhere else; keep `%` when OpenSIPS connects over the network (e.g.
+from another container).  Default: `%` (any host).
 * `database_name` (optional) - the name of the database.  Modules may be separately added
 to this database if you choose not to install all of them.  Default: `opensips`.
 * `database_modules` (optional) - accepts the `ALL` keyword that indicates all the

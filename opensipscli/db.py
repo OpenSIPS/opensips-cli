@@ -457,8 +457,20 @@ class osdb(object):
         password = unquote(url.password)
 
         if url.drivername.lower().split('+')[0] == "mysql":
-            sqlcmd = "CREATE USER IF NOT EXISTS '{}' IDENTIFIED BY '{}'".format(
-                        url.username, password)
+            # the host the user may connect from: any ('%') by default
+            host = cfg.get("database_user_host") \
+                    if cfg.exists("database_user_host") else "%"
+            if "'" in host or "\\" in host:
+                logger.error("bad database_user_host: %s", host)
+                return False
+            account = "'{}'@'{}'".format(url.username, host)
+            if host == "%" and password == "opensipsrw":
+                logger.warning("MySQL user '%s' can connect from any host with "
+                        "the default password: use another password or set "
+                        "database_user_host (e.g. to localhost)", url.username)
+
+            sqlcmd = "CREATE USER IF NOT EXISTS {} IDENTIFIED BY '{}'".format(
+                        account, password)
             try:
                 result = self.__conn.execute(text(sqlcmd))
                 if result:
@@ -477,8 +489,8 @@ class osdb(object):
                 """
 
                 # try MariaDB syntax first
-                sqlcmd = "SET PASSWORD FOR '{}' = PASSWORD('{}')".format(
-                            url.username, password)
+                sqlcmd = "SET PASSWORD FOR {} = PASSWORD('{}')".format(
+                            account, password)
                 try:
                     result = self.__conn.execute(text(sqlcmd))
                     if result:
@@ -491,8 +503,8 @@ class osdb(object):
                     try:
                         if int(se.args[0].split(",")[0].split("(")[2]) == 1064:
                             # syntax error!  OK, now try Oracle MySQL syntax
-                            sqlcmd = "ALTER USER '{}' IDENTIFIED BY '{}'".format(
-                                        url.username, password)
+                            sqlcmd = "ALTER USER {} IDENTIFIED BY '{}'".format(
+                                        account, password)
                             result = self.__conn.execute(text(sqlcmd))
                             if result:
                                 logger.info("set password '%s%s%s' for '%s' (MySQL)",
@@ -507,7 +519,7 @@ class osdb(object):
                     logger.exception("failed to set password for '%s'", url.username)
                     return False
 
-            sqlcmd = "GRANT ALL ON {}.* TO '{}'".format(self.db_name, url.username)
+            sqlcmd = "GRANT ALL ON {}.* TO {}".format(self.db_name, account)
             try:
                 result = self.__conn.execute(text(sqlcmd))
                 if result:
