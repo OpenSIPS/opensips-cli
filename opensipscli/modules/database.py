@@ -76,6 +76,13 @@ EXTRA_DB_MODULES = [
     "userblacklist"
 ]
 
+# modules whose schema file was renamed: avpops became sqlops in OpenSIPS 3.5
+# (usr_preferences table), so either name finds the file of any version
+SCHEMA_ALIASES = {
+    "avpops": "sqlops",
+    "sqlops": "avpops",
+}
+
 DB_MIGRATIONS = {
     '3.5_to_3.6': [
         'config',           # new
@@ -561,6 +568,19 @@ class database(Module):
     """
     Class: database modules
     """
+    @staticmethod
+    def schema_file(schema_path, module):
+        """
+        the path of a module's -create.sql file, or None if there is none
+        """
+        for name in (module, SCHEMA_ALIASES.get(module)):
+            if not name:
+                continue
+            path = os.path.join(schema_path, "{}-create.sql".format(name))
+            if os.path.isfile(path):
+                return path
+        return None
+
     def __init__(self, *args, **kwargs):
         """
         Constructor
@@ -915,12 +935,13 @@ class database(Module):
             if table == "standard":
                 # already checked for it
                 continue
-            table_file_path = os.path.join(schema_path,
-                    "{}-create.sql".format(table))
-            if not os.path.isfile(table_file_path):
+            table_file_path = self.schema_file(schema_path, table)
+            if not table_file_path:
                 logger.warn("cannot find SQL file for module {}: {}".
-                        format(table, table_file_path))
-            else:
+                        format(table, os.path.join(schema_path,
+                            "{}-create.sql".format(table))))
+            elif table_file_path not in table_files.values():
+                # avpops and sqlops may both point to the same file
                 table_files[table] = table_file_path
 
         username = osdb.get_url_user(db_url)

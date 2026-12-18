@@ -108,12 +108,40 @@ python3 -m pip install --user .
 sudo python3 -m pip install .
 ```
 
+#### Debian 12+, Ubuntu 23.04+ and other "externally managed" Pythons
+
+Newer distributions refuse `pip install` outside a virtual environment
+(`error: externally-managed-environment`, see
+[PEP 668](https://peps.python.org/pep-0668/)).  On these, install the CLI in a
+virtual environment instead:
+
+```
+# system-wide, in its own virtual environment
+sudo apt install python3-venv
+sudo python3 -m venv /opt/opensips-cli
+sudo /opt/opensips-cli/bin/pip install . cryptography
+sudo ln -s /opt/opensips-cli/bin/opensips-cli /usr/local/bin/opensips-cli
+
+# or only for your user, with pipx
+sudo apt install pipx
+pipx install .
+pipx inject opensipscli cryptography
+```
+
+The virtual environment does not see the system's Python packages, so add
+the ones you need to it: `cryptography` for the `tls` module, and the driver
+of your database if it is not MySQL (e.g. `psycopg[binary]` for PostgreSQL).
+
 ### Cleaning up the install
 
 To clean up the manually built and installed `opensips-cli` package, run:
 
 ```
 python3 -m pip uninstall opensipscli
+
+# or, for a virtual environment / pipx install
+sudo rm -r /opt/opensips-cli /usr/local/bin/opensips-cli
+pipx uninstall opensipscli
 ```
 
 ## Database Installation

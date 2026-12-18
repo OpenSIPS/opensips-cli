@@ -262,7 +262,8 @@ class tls(Module):
         k_f = join(ca_dir, key_file)
 
         if (exists(c_f) or exists(k_f)) and not cfg.read_param("tls_ca_overwrite",
-                "CA certificate or key already exists, overwrite?", "yes", True):
+                "CA certificate or key already exists, overwrite?", "yes", True,
+                isbool=True):
             return
 
         if openssl_version == 'openssl':
@@ -319,7 +320,8 @@ class tls(Module):
         ca_f = join(user_dir, calist_file)
 
         if (exists(c_f) or exists(k_f) or exists(ca_f)) and not cfg.read_param("tls_user_overwrite",
-                "User certificate, key or CA list file already exists, overwrite?", "yes", True):
+                "User certificate, key or CA list file already exists, overwrite?", "yes", True,
+                isbool=True):
             return
 
         cacert = cfg.read_param("tls_user_cacert", "CA cert file", "/etc/opensips/tls/rootCA/cacert.pem")

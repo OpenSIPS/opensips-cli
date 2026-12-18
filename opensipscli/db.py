@@ -20,6 +20,7 @@
 from opensipscli.logger import logger
 from opensipscli.config import cfg
 import re
+from urllib.parse import quote, unquote
 
 try:
     import sqlalchemy
@@ -136,7 +137,7 @@ class DBURL(object):
     @staticmethod
     def escape_pass(pwd):
         for sym in ('@', '/'): # special symbols accepted in password
-            pwd = pwd.replace(sym, '%'+hex(ord('@'))[2:])
+            pwd = pwd.replace(sym, '%{:02X}'.format(ord(sym)))
         return pwd
 
     def __init__(self, url):
@@ -210,6 +211,10 @@ class osdb(object):
         """
         constructor
         """
+        # SQLAlchemy ends the password at the first '@', so encode the ones
+        # in it (only then: our URL parser does not know of IPv6 hosts)
+        if db_url.count('@') > 1:
+            db_url = str(make_url(db_url))
         self.db_url = db_url
         self.db_name = db_name
         self.dialect = osdb.get_dialect(db_url)
@@ -360,10 +365,12 @@ class osdb(object):
         if url.password is None:
             logger.error("database URL does not include a password")
             return False
+        # the URL holds the password encoded (e.g. '@' as %40)
+        password = unquote(url.password)
 
         if url.drivername.lower().split('+')[0] == "mysql":
             sqlcmd = "CREATE USER IF NOT EXISTS '{}' IDENTIFIED BY '{}'".format(
-                        url.username, url.password)
+                        url.username, password)
             try:
                 result = self.__conn.execute(text(sqlcmd))
                 if result:
@@ -383,27 +390,27 @@ class osdb(object):
 
                 # try MariaDB syntax first
                 sqlcmd = "SET PASSWORD FOR '{}' = PASSWORD('{}')".format(
-                            url.username, url.password)
+                            url.username, password)
                 try:
                     result = self.__conn.execute(text(sqlcmd))
                     if result:
                         logger.info("set password '%s%s%s' for '%s' (MariaDB)",
-                            url.password[0] if len(url.password) >= 1 else '',
-                            (len(url.password) - 2) * '*',
-                            url.password[-1] if len(url.password) >= 2 else '',
+                            password[0] if len(password) >= 1 else '',
+                            (len(password) - 2) * '*',
+                            password[-1] if len(password) >= 2 else '',
                             url.username)
                 except sqlalchemy.exc.ProgrammingError as se:
                     try:
                         if int(se.args[0].split(",")[0].split("(")[2]) == 1064:
                             # syntax error!  OK, now try Oracle MySQL syntax
                             sqlcmd = "ALTER USER '{}' IDENTIFIED BY '{}'".format(
-                                        url.username, url.password)
+                                        url.username, password)
                             result = self.__conn.execute(text(sqlcmd))
                             if result:
                                 logger.info("set password '%s%s%s' for '%s' (MySQL)",
-                                    url.password[0] if len(url.password) >= 1 else '',
-                                    (len(url.password) - 2) * '*',
-                                    url.password[-1] if len(url.password) >= 2 else '',
+                                    password[0] if len(password) >= 1 else '',
+                                    (len(password) - 2) * '*',
+                                    password[-1] if len(password) >= 2 else '',
                                     url.username)
                     except:
                         logger.exception("failed to set password for '%s'", url.username)
@@ -434,10 +441,10 @@ class osdb(object):
         elif url.drivername.lower().split('+')[0] == "postgresql":
             if not self.exists_role(url.username):
                 logger.info("creating role %s", url.username)
-                if not self.create_role(url.username, url.password):
+                if not self.create_role(url.username, password):
                     logger.error("failed to create role %s", url.username)
 
-            self.create_role(url.username, url.password, update=True)
+            self.create_role(url.username, password, update=True)
 
             sqlcmd = "GRANT ALL PRIVILEGES ON DATABASE {} TO {}".format(
                         self.db_name, url.username)
@@ -981,7 +988,9 @@ class osdb(object):
     @staticmethod
     def set_url_password(url, password):
         url = make_url(url)
-        url.password = DBURL.escape_pass(password)
+        # a typed password is literal, so every special character (and '%')
+        # must be encoded, unlike in a URL from the config file
+        url.password = quote(password, safe='')
         return str(url)
 
 

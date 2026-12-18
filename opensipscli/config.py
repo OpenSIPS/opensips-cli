@@ -78,7 +78,7 @@ class OpenSIPSCLIConfig:
         logger.debug("set {}={}".format(key, value))
 
     def mkBool(self, val):
-        return val.lower() in ['yes', '1', 'true']
+        return val.lower() in ['yes', 'y', '1', 'true']
 
     def getBool(self, key):
         return self.mkBool(self.get(key))

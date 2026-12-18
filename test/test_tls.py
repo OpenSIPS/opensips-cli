@@ -195,5 +195,39 @@ class TLSCertErrorTests(TLSCertTestCase):
             self.assertEqual(f.read(), before)
 
 
+@needs_cryptography
+class TLSOverwriteOptionTests(TLSCertTestCase):
+    """tls_ca_overwrite/tls_user_overwrite from the config file"""
+
+    def setUp(self):
+        super().setUp()
+        self.assertIsNone(self.run_cmd("rootCA"))
+        self.assertIsNone(self.run_cmd("userCERT"))
+
+    def regenerated(self, cmd, path, option, value):
+        with open(path, "rb") as f:
+            before = f.read()
+        self.cfg.set_option(option, value)
+        with patch("builtins.input", side_effect=AssertionError("prompted")):
+            self.assertIsNone(self.run_cmd(cmd))
+        with open(path, "rb") as f:
+            return f.read() != before
+
+    def test_no_keeps_the_files(self):
+        for value in ("no", "n", "false", "0"):
+            self.assertFalse(self.regenerated("rootCA", self.ca_cert,
+                    "tls_ca_overwrite", value), value)
+            self.assertFalse(self.regenerated("userCERT", self.user_cert,
+                    "tls_user_overwrite", value), value)
+
+    def test_yes_overwrites(self):
+        # the docs say "y"; "yes" is used in the examples
+        for value in ("y", "yes", "true", "1"):
+            self.assertTrue(self.regenerated("rootCA", self.ca_cert,
+                    "tls_ca_overwrite", value), value)
+            self.assertTrue(self.regenerated("userCERT", self.user_cert,
+                    "tls_user_overwrite", value), value)
+
+
 if __name__ == "__main__":
     unittest.main()

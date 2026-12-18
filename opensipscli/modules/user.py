@@ -178,12 +178,15 @@ class user(Module):
             password = self.user_get_password()
             if password is None:
                 logger.error("password not specified: cannot add user {}@{}".
-                        format(user, domain))
+                        format(username, domain))
                 return -1
         insert_dict.update(self._password_fields(
                 username, domain, password, osips_ver))
 
-        db.insert(USER_TABLE, insert_dict)
+        if db.insert(USER_TABLE, insert_dict) is False:
+            logger.error("failed to add {}@{}".format(username, domain))
+            db.destroy()
+            return -1
         logger.info("Successfully added {}@{}".format(username, domain))
 
         db.destroy()
@@ -222,10 +225,14 @@ class user(Module):
             if password is None:
                 logger.error("Password not specified: " +
                         "cannot change password for user {}@{}".
-                        format(user, domain))
+                        format(username, domain))
                 return -1
         update_dict = self._password_fields(username, domain, password, osips_ver)
-        db.update(USER_TABLE, update_dict, user_dict)
+        if db.update(USER_TABLE, update_dict, user_dict) is False:
+            logger.error("failed to change the password for {}@{}".
+                    format(username, domain))
+            db.destroy()
+            return -1
         logger.info("Successfully changed password for {}@{}".
                         format(username, domain))
         db.destroy()
@@ -257,7 +264,10 @@ class user(Module):
                     format(username, domain))
             return -1
 
-        db.delete(USER_TABLE, delete_dict)
+        if db.delete(USER_TABLE, delete_dict) is False:
+            logger.error("failed to delete {}@{}".format(username, domain))
+            db.destroy()
+            return -1
         logger.info("Successfully deleted {}@{}".format(username, domain))
 
         db.destroy()
