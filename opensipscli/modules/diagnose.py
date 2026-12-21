@@ -645,13 +645,20 @@ class diagnose(Module):
         if not load:
             return False
 
-        # if opensips restarted in the meantime -> refresh the proc groups
-        if 'ts' in pgroups and int(load['core:timestamp']) < pgroups['ts']:
-            pgroups = self.get_opensips_pgroups()
-            pgroups['ts'] = int(load['core:timestamp'])
-            ppgroups[0] = pgroups
-        else:
-            pgroups['ts'] = int(load['core:timestamp'])
+        # if opensips restarted in the meantime, or processes were started or
+        # stopped (auto-scaling) -> refresh the proc groups; only the workers
+        # have load statistics, so compare them with the previous ones
+        load_ids = {k[len('load:load-proc-'):] for k in load
+                    if k.startswith('load:load-proc-')}
+        restarted = 'ts' in pgroups and int(load['core:timestamp']) < pgroups['ts']
+        scaled = 'load_ids' in pgroups and load_ids != pgroups['load_ids']
+        if restarted or scaled:
+            new_pgroups = self.get_opensips_pgroups()
+            if new_pgroups is not None:
+                pgroups = new_pgroups
+                ppgroups[0] = pgroups
+        pgroups['ts'] = int(load['core:timestamp'])
+        pgroups['load_ids'] = load_ids
 
         # fetch the network waiting queues
         if 'udp' in transports and pgroups['udp']:

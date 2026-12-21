@@ -144,6 +144,20 @@ class EngineURLTests(unittest.TestCase):
         self.assertEqual(self.engine_url('mysql://opensips:op@ss@localhost/opensips'),
                          'mysql://opensips:op%40ss@localhost/opensips')
 
+    def test_postgresql_without_database_uses_db_name(self):
+        # issue #79: Postgres would otherwise connect to a DB named after the user
+        self.assertEqual(
+            self.engine_url('postgresql+psycopg2://opensipsuser:pw@db:5432'),
+            'postgresql+psycopg2://opensipsuser:pw@db:5432/opensips')
+
+    def test_postgresql_with_database_is_kept(self):
+        url = 'postgresql+psycopg2://postgres:pw@db:5432/postgres'
+        self.assertEqual(self.engine_url(url), url)
+
+    def test_mysql_without_database_is_kept(self):
+        url = 'mysql://opensips:pw@db'
+        self.assertEqual(self.engine_url(url), url)
+
     def test_other_urls_are_untouched(self):
         for url in ('mysql://opensips:opensipsrw@localhost/opensips',
                     'mysql://opensips:op%40ss@localhost',

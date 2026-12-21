@@ -245,6 +245,12 @@ class osdb(object):
         if db_url.count('@') > 1:
             db_url = str(make_url(db_url))
         db_url = osdb.with_available_driver(db_url)
+        if osdb.get_dialect(db_url) == "postgresql" and db_name:
+            # without a database, Postgres connects to the one named after
+            # the user, which rarely exists: use the one we work with
+            at = db_url.find('@')
+            if at >= 0 and db_url.find('/', at) < 0:
+                db_url = osdb.set_url_db(db_url, db_name)
         self.db_url = db_url
         self.db_name = db_name
         self.dialect = osdb.get_dialect(db_url)
