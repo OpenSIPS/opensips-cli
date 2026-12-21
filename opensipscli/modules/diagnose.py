@@ -22,8 +22,10 @@ from opensipscli.logger import logger
 from opensipscli.config import cfg
 from opensipscli import comm
 from threading import Thread
+import ipaddress
 import socket
 import subprocess
+import sys
 import shutil
 import time
 import os
@@ -50,6 +52,45 @@ SIP_THR_EVENTS = ['msg processing']
 
 thr_summary = {}
 thr_slowest = []
+
+# the kernel's UDP sockets, with their receive queues
+UDP_QUEUE_FILES = ['/proc/net/udp', '/proc/net/udp6']
+
+def proc_net_addr(iface, byteorder=None):
+    """
+    the local address of an OpenSIPS socket (e.g. "udp:127.0.0.1:5060" or
+    "udp:[::1]:5060") as /proc/net/udp{,6} prints it ("0100007F:13C4"):
+    each 32-bit word of the IP in host byte order, then the port, in hex
+    """
+    try:
+        host, port = iface.split(':', 1)[1].rsplit(':', 1)
+        if host.startswith('[') and host.endswith(']'):
+            host = host[1:-1]
+        packed = ipaddress.ip_address(host).packed
+        port = int(port)
+    except (IndexError, ValueError):
+        return None
+    if (byteorder or sys.byteorder) == 'little':
+        packed = b''.join(packed[i:i + 4][::-1] for i in range(0, len(packed), 4))
+    return "{}:{:04X}".format(packed.hex().upper(), port)
+
+def read_udp_queues():
+    """the receive queue of each local UDP address, in bytes"""
+    queues = {}
+    for path in UDP_QUEUE_FILES:
+        try:
+            with open(path) as f:
+                lines = f.readlines()[1:]
+        except OSError:
+            # e.g. no IPv6 support
+            continue
+        for line in lines:
+            fields = line.split()
+            try:
+                queues.setdefault(fields[1], int(fields[4].split(':')[1], 16))
+            except (IndexError, ValueError):
+                pass
+    return queues
 
 """ cheers to Philippe: https://stackoverflow.com/a/325528/2054305 """
 class StoppableThread(threading.Thread):
@@ -662,17 +703,13 @@ class diagnose(Module):
 
         # fetch the network waiting queues
         if 'udp' in transports and pgroups['udp']:
-            with open('/proc/net/udp') as f:
-                udp_wait = [line.split() for line in f.readlines()[1:]]
-            self.diagnose_transport_load('udp', pgroups, load, udp_wait)
+            self.diagnose_transport_load('udp', pgroups, load, read_udp_queues())
 
         if 'tcp' in transports and pgroups['tcp']:
             self.diagnose_transport_load('tcp', pgroups, load, None)
 
         if 'hep' in transports and pgroups['hep']:
-            with open('/proc/net/udp') as f:
-                udp_wait = [line.split() for line in f.readlines()[1:]]
-            self.diagnose_transport_load('hep', pgroups, load, udp_wait)
+            self.diagnose_transport_load('hep', pgroups, load, read_udp_queues())
 
         print()
         print("Info: the load percentages represent the amount of time spent by an")
@@ -700,17 +737,7 @@ class diagnose(Module):
                 if iface.startswith("hep_"):
                     iface = iface[4:]
 
-                try:
-                    # 127.0.0.1:5060 -> 0100007F, 13C4
-                    ip = "{:02X}{:02X}{:02X}{:02X}".format(*reversed(list(
-                                map(int, iface[4:].split(':')[0].split('.')))))
-                    port = hex(int(iface[4:].split(':')[1]))[2:].upper()
-                    for line in net_wait:
-                        if line[1] == "{}:{}".format(ip, port):
-                            recvq = int("0x" + line[4].split(':')[1], 0)
-                            break
-                except:
-                    pass
+                recvq = net_wait.get(proc_net_addr(iface))
 
                 print("    Receive Queue: {}".format(
                         "???" if recvq is None else human_size(recvq)))
