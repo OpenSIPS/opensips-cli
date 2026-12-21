@@ -416,8 +416,8 @@ class tls(Module):
 
         try:
             db = osdb(db_url, db_name)
-        except osdbError:
-            logger.error("failed to connect to database %s", db_name)
+        except osdbError as e:
+            logger.error("failed to connect to database %s: %s", db_name, e)
             return None
 
         if not db.connect():

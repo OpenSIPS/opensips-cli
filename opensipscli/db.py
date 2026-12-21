@@ -162,6 +162,24 @@ class osdbDriverError(osdbError):
     """
     pass
 
+def split_url_query(url):
+    """
+    split a DB URL into the URL without its query string and the query
+    string (None if there is none), e.g. TLS options: "...?ssl_ca=/ca.pem"
+    """
+    scheme, sep, rest = url.partition('://')
+    if not sep:
+        return url, None
+    slash = rest.find('/')
+    authority = rest if slash < 0 else rest[:slash]
+    # a '?' before the host belongs to the password
+    q = authority.find('?', authority.rfind('@') + 1)
+    if q < 0 and slash >= 0:
+        q = rest.find('?', slash)
+    if q < 0:
+        return url, None
+    return scheme + sep + rest[:q], rest[q + 1:]
+
 class DBURL(object):
     @staticmethod
     def escape_pass(pwd):
@@ -170,6 +188,7 @@ class DBURL(object):
         return pwd
 
     def __init__(self, url):
+        url, self.query = split_url_query(url)
         arr = url.split('://')
         self.drivername = arr[0].strip()
 
@@ -209,24 +228,26 @@ class DBURL(object):
             self.port = int(arr[1].strip())
 
     def __repr__(self):
-        return "{}://{}{}{}{}{}{}".format(
+        return "{}://{}{}{}{}{}{}{}".format(
             self.drivername,
             self.username or "",
             ":***" if self.username != None and self.password != None else "",
             "@" if self.username != None else "",
             self.host or "",
             ":" + str(self.port) if self.port != None else "",
-            "/" + self.database if self.database != None else "")
+            "/" + self.database if self.database != None else "",
+            "?" + self.query if self.query != None else "")
 
     def __str__(self):
-        return "{}://{}{}{}{}{}{}".format(
+        return "{}://{}{}{}{}{}{}{}".format(
             self.drivername,
             self.username or "",
             ":" + self.password if self.username != None and self.password != None else "",
             "@" if self.username != None else "",
             self.host or "",
             ":" + str(self.port) if self.port != None else "",
-            "/" + self.database if self.database != None else "")
+            "/" + self.database if self.database != None else "",
+            "?" + self.query if self.query != None else "")
 
 
 def make_url(url_string):
@@ -248,8 +269,9 @@ class osdb(object):
         if osdb.get_dialect(db_url) == "postgresql" and db_name:
             # without a database, Postgres connects to the one named after
             # the user, which rarely exists: use the one we work with
-            at = db_url.find('@')
-            if at >= 0 and db_url.find('/', at) < 0:
+            base = split_url_query(db_url)[0]
+            at = base.find('@')
+            if at >= 0 and base.find('/', at) < 0:
                 db_url = osdb.set_url_db(db_url, db_name)
         self.db_url = db_url
         self.db_name = db_name
@@ -296,7 +318,11 @@ class osdb(object):
                      ("no password supplied" in se.args[0])):
                 raise osdbAccessDeniedError
 
-            raise osdbError("unable to connect to the database")
+            # the driver's reason (e.g. a TLS certificate that does not
+            # verify); it names the server, not the password
+            reason = " ".join(str(getattr(se, "orig", None) or "").split())
+            raise osdbError("unable to connect to the database" +
+                    (": " + reason if reason else ""))
         except sqlalchemy.exc.NoSuchModuleError:
             raise osdbError("cannot handle {} dialect".
                     format(self.dialect))
@@ -317,9 +343,11 @@ class osdb(object):
         the URL of an SQLite database: the file named in the URL, if there is
         one, otherwise a file named after the database (in the current dir)
         """
-        if make_url(db_url).database:
+        url = make_url(db_url)
+        if url.database:
             return db_url
-        return 'sqlite:///' + db_name
+        return 'sqlite:///' + db_name + \
+                ('?' + url.query if url.query is not None else '')
 
     @staticmethod
     def default_driver_available(scheme):
@@ -1070,6 +1098,9 @@ class osdb(object):
             db (str): the name of the database to set.  If None, the database
                       part will be removed from the URL.
         """
+        url, query = split_url_query(url)
+        query = '?' + query if query is not None else ''
+
         at_idx = url.find('@')
         if at_idx < 0:
             logger.error("Bad database URL: {}, missing host part".format(url))
@@ -1078,12 +1109,12 @@ class osdb(object):
         db_idx = url.find('/', at_idx)
         if db_idx < 0:
             if db is None:
-                return url
-            return url + '/' + db
+                return url + query
+            return url + '/' + db + query
         else:
             if db is None:
-                return url[:db_idx]
-            return url[:db_idx+1] + db
+                return url[:db_idx] + query
+            return url[:db_idx+1] + db + query
 
 
     @staticmethod

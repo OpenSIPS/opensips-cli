@@ -167,5 +167,85 @@ class EngineURLTests(unittest.TestCase):
             self.assertEqual(self.engine_url(url), url)
 
 
+class QueryStringTests(unittest.TestCase):
+    """issue #115: driver options (e.g. TLS) in the URL query string"""
+
+    MYSQL_TLS = 'ssl_ca=/etc/ssl/ca.pem&ssl_cert=/etc/ssl/c.pem'
+    PG_TLS = 'sslmode=verify-full&sslrootcert=/etc/ssl/ca.pem'
+
+    def test_parse_keeps_query_apart(self):
+        for url, host, port, db in (
+                ('mysql://u:p@h/opensips?' + self.MYSQL_TLS, 'h', None, 'opensips'),
+                ('mysql://u:p@h?' + self.MYSQL_TLS, 'h', None, None),
+                ('postgresql://u:p@h:5432?' + self.PG_TLS, 'h', 5432, None),
+                ('postgresql://u:p@h:5432/db?' + self.PG_TLS, 'h', 5432, 'db')):
+            u = make_url(url)
+            self.assertEqual((u.host, u.port, u.database), (host, port, db), url)
+            self.assertEqual(str(u), url)
+        self.assertEqual(make_url('mysql://u:p@h/opensips?ssl_ca=/x').query,
+                         'ssl_ca=/x')
+        self.assertIsNone(make_url('mysql://u:p@h/opensips').query)
+
+    def test_question_mark_in_password(self):
+        u = make_url('mysql://u:p?ss@h/opensips?ssl_ca=/x')
+        self.assertEqual((u.password, u.host, u.database, u.query),
+                         ('p?ss', 'h', 'opensips', 'ssl_ca=/x'))
+
+    def test_sqlite_query(self):
+        u = make_url('sqlite:////var/lib/o.sqlite?mode=ro')
+        self.assertEqual((u.database, u.query), ('/var/lib/o.sqlite', 'mode=ro'))
+
+    def test_set_url_db_keeps_query(self):
+        q = '?' + self.MYSQL_TLS
+        for url, db, expected in (
+                ('mysql://u:p@h/opensips' + q, 'other', 'mysql://u:p@h/other' + q),
+                ('mysql://u:p@h' + q, 'opensips', 'mysql://u:p@h/opensips' + q),
+                ('mysql://u:p@h/opensips' + q, None, 'mysql://u:p@h' + q),
+                ('mysql://u:p@h' + q, None, 'mysql://u:p@h' + q),
+                ('mysql://u:p@h/opensips', 'x', 'mysql://u:p@h/x'),
+                ('mysql://u:p@h', None, 'mysql://u:p@h')):
+            self.assertEqual(osdb.set_url_db(url, db), expected, url)
+
+    def test_set_url_password_and_host_keep_query(self):
+        url = 'mysql://root@h?' + self.MYSQL_TLS
+        self.assertEqual(osdb.set_url_password(url, 'pw'),
+                         'mysql://root:pw@h?' + self.MYSQL_TLS)
+        self.assertEqual(osdb.set_url_host(url, 'db2'),
+                         'mysql://root@db2?' + self.MYSQL_TLS)
+        self.assertEqual(osdb.get_url_host(url), 'h')
+
+    def test_engine_gets_query(self):
+        engine_url = EngineURLTests.engine_url
+        self.assertEqual(
+            engine_url(self, 'postgresql+psycopg2://u:pw@db:5432?' + self.PG_TLS),
+            'postgresql+psycopg2://u:pw@db:5432/opensips?' + self.PG_TLS)
+        url = 'mysql://u:p@ss@db/opensips?' + self.MYSQL_TLS
+        self.assertEqual(engine_url(self, url),
+                         'mysql://u:p%40ss@db/opensips?' + self.MYSQL_TLS)
+
+    def test_sqlite_db_url_keeps_query(self):
+        self.assertEqual(osdb.sqlite_db_url('sqlite://?mode=ro', 'opensips'),
+                         'sqlite:///opensips?mode=ro')
+
+
+class ConnectErrorTests(unittest.TestCase):
+    """the driver's reason is shown when the connection fails"""
+
+    def test_reason_in_error(self):
+        import sqlalchemy
+        from opensipscli.db import osdbError
+        orig = Exception("connection to server at \"db\" failed:\n"
+                         "  certificate verify failed")
+        err = sqlalchemy.exc.OperationalError("connect", {}, orig)
+        with patch('opensipscli.db.sqlalchemy.create_engine') as create_engine:
+            create_engine.return_value.connect.side_effect = err
+            with self.assertRaises(osdbError) as ctx:
+                osdb('postgresql+psycopg2://u:secret@db/opensips', 'opensips')
+        msg = str(ctx.exception)
+        self.assertEqual(msg, 'unable to connect to the database: connection '
+                         'to server at "db" failed: certificate verify failed')
+        self.assertNotIn('secret', msg)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -65,6 +65,31 @@ rtpproxy rtpengine speeddial tls_mgm usrloc`.
 * `database_force_drop` (optional) - indicates whether the `drop` command will drop the
 database without user interaction.  Default: `false`
 
+### Secure (TLS) connections
+
+Options for the database driver, such as TLS settings, go in the query string
+of `database_url` and `database_admin_url` (after a `?`, separated by `&`).
+They are kept for every connection the CLI makes, with or without a database
+name in the URL.
+
+MySQL / MariaDB (`ssl_ca`, `ssl_cert`, `ssl_key`, `ssl_capath`, `ssl_cipher`,
+`ssl_check_hostname`):
+
+```
+database_admin_url: mysql://root@db.example.com?ssl_ca=/etc/ssl/db-ca.pem
+database_url: mysql://opensips:opensipsrw@db.example.com?ssl_ca=/etc/ssl/db-ca.pem&ssl_cert=/etc/ssl/client.pem&ssl_key=/etc/ssl/client.key
+```
+
+PostgreSQL (any libpq option, e.g. `sslmode`, `sslrootcert`, `sslcert`,
+`sslkey`):
+
+```
+database_admin_url: postgresql://postgres@db.example.com?sslmode=verify-full&sslrootcert=/etc/ssl/db-ca.pem
+database_url: postgresql://opensips:opensipsrw@db.example.com?sslmode=verify-full&sslrootcert=/etc/ssl/db-ca.pem
+```
+
+Write a `&` inside an option value as `%26`.
+
 ## Usage Examples
 
 ### Database Management
