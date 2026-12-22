@@ -96,11 +96,11 @@ OpenSIPS CLI accepts a configuration file, formatted as an `ini` or `cfg`
 file, that can store certain parameters that influence the behavior of the
 OpenSIPS CLI tool. The [example configuration file](etc/opensips-cli.example.cfg)
 lists the available parameters, commented out, with their default values. The
-Debian and RPM packages install it as `/etc/opensips/opensips-cli.example.cfg`;
-to use it, copy it to one of the locations below and edit the copy:
+Debian and RPM packages install it in `/usr/share/opensips-cli`; to use it, copy
+it to one of the locations below and edit the copy:
 
 ```
-sudo cp /etc/opensips/opensips-cli.example.cfg /etc/opensips/opensips-cli.cfg
+sudo cp /usr/share/opensips-cli/opensips-cli.example.cfg /etc/opensips-cli.cfg
 ```
 
 The set of default values used, when no configuration file is specified, can be

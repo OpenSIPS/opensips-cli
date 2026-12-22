@@ -55,14 +55,14 @@ XMLRPC Interface.
 %install
 %py3_install
 install -D -p -m 644 etc/opensips-cli.example.cfg \
-    %{buildroot}%{_sysconfdir}/opensips/opensips-cli.example.cfg
+    %{buildroot}%{_datadir}/%{name}/opensips-cli.example.cfg
 
 %clean
 rm -rf $RPM_BUILD_ROOT
 
 %files
 %{_bindir}/opensips-cli
-%config(noreplace) %{_sysconfdir}/opensips/opensips-cli.example.cfg
+%{_datadir}/%{name}/
 %{python3_sitelib}/opensipscli/*
 %{python3_sitelib}/opensipscli-*.egg-info
 %doc README.md
