@@ -23,6 +23,15 @@ interactive prompted about what filter you want to apply.
 traffic OpenSIPS is handling! Depending on your setup and traffic, this
 connection might be overloaded.
 
+## Configuration
+
+OpenSIPS connects back to `opensips-cli` to send the traced traffic. The
+following parameters can be set in the config file:
+* `trace_listen_ip` - IP address to listen on for the traffic; OpenSIPS must be
+able to connect to it (Default is `127.0.0.1`)
+* `trace_listen_port` - TCP port to listen on; `0` picks a free port (Default is
+`0`)
+
 ## Examples
 
 Trace the calls from *alice*:

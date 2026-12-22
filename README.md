@@ -94,10 +94,17 @@ For more information on how to run the tool in a Docker container, please refer 
 
 OpenSIPS CLI accepts a configuration file, formatted as an `ini` or `cfg`
 file, that can store certain parameters that influence the behavior of the
-OpenSIPS CLI tool. You can find [here](etc/default.cfg) an example of a
-configuration file that behaves exactly as the default parameters. The set of
-default values used, when no configuration file is specified, can be found
-[here](opensipscli/defaults.py).
+OpenSIPS CLI tool. The [example configuration file](etc/opensips-cli.example.cfg)
+lists the available parameters, commented out, with their default values. The
+Debian and RPM packages install it as `/etc/opensips/opensips-cli.example.cfg`;
+to use it, copy it to one of the locations below and edit the copy:
+
+```
+sudo cp /etc/opensips/opensips-cli.example.cfg /etc/opensips/opensips-cli.cfg
+```
+
+The set of default values used, when no configuration file is specified, can be
+found [here](opensipscli/defaults.py).
 
 The configuration file can have multiple sections/instances, managed by the
 [Instance](docs/modules/instance.md) module. One can choose different
@@ -111,7 +118,10 @@ CLI searches for one in the following locations:
 * `/etc/opensips-cli.cfg`
 * `/etc/opensips/opensips-cli.cfg` (lowest precedence)
 
-If no file is found, it starts with the default configuration.
+Only the first file that the current user can read is loaded. If there is none,
+it starts with the default configuration.
+Some OpenSIPS packages restrict `/etc/opensips` to the `opensips` user; other
+users can keep their configuration in `~/.opensips-cli.cfg`.
 
 The OpenSIPS CLI core can use the following parameters:
 
@@ -120,7 +130,7 @@ The OpenSIPS CLI core can use the following parameters:
 * `prompt_emptyline_repeat_cmd`: Repeat the last command on an emptyline (Default: `False`)
 * `history_file`: The path of the history file (Default: `~/.opensips-cli.history`)
 * `history_file_size`: The backlog size of the history file (Default: `1000`)
-* `log_level`: The level of the console logging (Default: `WARNING`)
+* `log_level`: The level of the console logging (Default: `INFO`)
 * `communication_type`: Communication transport used by OpenSIPS CLI (Default: `fifo`)
 * `fifo_file`: The OpenSIPS FIFO file to which the CLI will write commands
 (Default: `/var/run/opensips/opensips_fifo`)
